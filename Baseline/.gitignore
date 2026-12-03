@@ -1,0 +1,14 @@
+# Local competition data: do not publish
+*.parquet
+example_submission.csv
+# Generated artifacts
+*.joblib
+comparison.csv
+validation_matrices.json
+result.json
+# Local environments and notebook state
+.venv/
+.ipynb_checkpoints/
+__pycache__/
+.env
+*.log
