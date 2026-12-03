@@ -1,0 +1,15 @@
+# Local competition data and generated tables
+*.parquet
+example_submission.csv
+# Generated model and validation outputs
+*.joblib
+manifest.json
+comparison.csv
+validation_matrices.json
+result.json
+# Local environments and notebook state
+.venv/
+.ipynb_checkpoints/
+__pycache__/
+.env
+*.log
