@@ -1,0 +1,12 @@
+*.parquet
+*.csv
+*.joblib
+*.pkl
+*.pickle
+*.duckdb*
+*.log
+/result.json
+/validation_matrices.json
+/.ipynb_checkpoints/
+/.venv/
+__pycache__/
