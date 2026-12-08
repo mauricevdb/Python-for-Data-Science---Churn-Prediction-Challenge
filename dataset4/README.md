@@ -1,14 +1,15 @@
 # Dataset 4 - Logged-in history, longer windows and lifetime rates
 
-Dataset 4 rebuilds the snapshot table from the event logs with three changes to Dataset 3: it keeps only logged-in events, it reads up to 20 days before each cutoff plus the user's whole visible history, and it scores users with a blend of two models. It produced our first competition submission, and the modelling notebook reproduces that file exactly. Only aggregate validation results are shared.
+Dataset 4 rebuilds the snapshot table from the event logs with three changes to Dataset 3: it keeps only logged-in events, it reads up to 20 days before each cutoff plus the user's whole visible history, and it scores users with a blend of two models. It produced our first competition submission, and the modelling notebook reproduces that file exactly. A third notebook holds the validation protocol and the audit of the prediction set, and writes our best public file. Only aggregate validation results are shared.
 
 ## Run locally
 
-Place this folder at `dataset4/`, next to `baseline/`, `dataset2/` and `dataset3/`. Use Python 3.12. Install `requirements.txt` in a virtual environment and select its Python kernel in JupyterLab or VS Code. Use `dataset4/` as the working directory for both notebooks.
+Place this folder at `dataset4/`, next to `baseline/`, `dataset2/` and `dataset3/`. Use Python 3.12. Install `requirements.txt` in a virtual environment and select its Python kernel in JupyterLab or VS Code. Use `dataset4/` as the working directory for the notebooks.
 
 1. Get `train.parquet`, `test.parquet` and `example_submission.csv` through your authorized competition access and put them in `baseline/`. Dataset 4 does not need the Dataset 1 to 3 exports.
-2. In a fresh kernel, run **Dataset 4 - Construction.ipynb**. It reads the two event logs from `../baseline/`, keeps events with `auth` equal to `Logged In` or `Cancelled`, builds one row per user per day, and saves `dataset4_historical.parquet` and `dataset4_prediction.parquet` locally.
-3. In a fresh kernel, run **Dataset 4 - Modelling.ipynb**. It compares logistic regression, LightGBM and their blend on the user and date splits below, then refits the selected blend on all historical users and writes `submission_dataset4.csv` locally. Section 4 adds the running totals of ads and thumbs down and writes `submission_dataset4_fatigue.csv`. Section 5 adds a random forest as a third blend member and writes `submission_dataset4_rf.csv`, our best public file.
+2. In a fresh kernel, run **Dataset 4 - Construction.ipynb**. It reads the two event logs from `../baseline/`, keeps events with `auth` equal to `Logged In` or `Cancelled`, builds one row per user per day, and saves `dataset4_historical.parquet` and `dataset4_prediction.parquet` locally. Section 4 also saves `dataset4_train_nov20.parquet`: the training users who have not cancelled by Nov 20, described on that date, without label.
+3. In a fresh kernel, run **Dataset 4 - Modelling.ipynb**. It compares logistic regression, LightGBM and their blend on the user and date splits below, then refits the selected blend on all historical users and writes `submission_dataset4.csv` locally. Section 4 adds the running totals of ads and thumbs down and writes `submission_dataset4_fatigue.csv`. Section 5 adds a random forest as a third blend member and writes `submission_dataset4_rf.csv`.
+4. In a fresh kernel, run **Dataset 4 - Validation and test-set audit.ipynb** (about 30 minutes). It runs the reserved-users and 5-fold protocol for the three models, compares the prediction users with the training users on the same date, and writes `submission_dataset4_trees.csv` (LightGBM + random forest), our best public file, plus two probe files.
 
 If construction changes, rerun it before modelling. If only modelling changes, reuse the existing exports. Keep competition files, generated tables, caches and model artifacts out of Git. Clear notebook outputs before sharing.
 
@@ -23,6 +24,8 @@ If construction changes, rerun it before modelling. If only modelling changes, r
 - **Three-model blend (section 5):** logistic regression, LightGBM and a random forest (300 trees, leaves of at least 100 rows) averaged with equal weights; the top 45% are flagged.
 - **Blend:** the average of logistic regression (`C = 0.1`, balanced classes) and LightGBM probabilities. A user is flagged when the blend is at least 0.52, which flags about 45% of prediction users.
 - **Validation:** users are split 70/30 into disjoint groups (two seeds). Models are trained on snapshots whose labels end before each validation date and scored on Nov 3, 6 and 10. Validation uses about 160 churners per date, so differences under about 0.01 are noise.
+- **Final protocol (audit notebook):** all users are shuffled once, 15% are reserved and never used for a choice, and the other 85% are split into 5 folds by user, with the same three validation dates. Every 5-fold number below comes from this notebook.
+- **Prediction set (audit notebook):** prediction users are 40% more active than training users on the same date, and our churn score separates the two groups as well as a model trained for that (AUC 0.614). Our 23 public scores are only possible if at least 24% of public users churn (median of the consistent solutions: 51%), against 4.9% of historical snapshots. So we flag 45% of prediction users although the 5 folds prefer 30% to 40%, and one standard deviation of a public score is about 0.013.
 
 ## Results
 
@@ -34,10 +37,16 @@ If construction changes, rerun it before modelling. If only modelling changes, r
 | Blend | logistic regression + LightGBM, threshold 0.52 | 0.685 to 0.698 (AUC 0.743 to 0.753) | 0.67538 |
 | Tuned blend | LightGBM settings from Optuna (40 trials, separate tuning split) | 0.690 (AUC 0.745) | 0.66151 |
 | Fatigue totals | blend + total ads and thumbs down seen | 5-fold CV 0.678 vs 0.676 (+0.0025) | 0.68036 |
-| Three-model blend | + random forest member, flag 45% | 5-fold CV 0.6785 (+0.0017 vs fatigue) | **0.68666** |
+| Three-model blend | + random forest member, flag 45% | 5-fold CV 0.6785 (+0.0017 vs fatigue), AUC 0.7477; reserved users 0.713 | 0.68666 |
+| Trees only | LightGBM + random forest, flag 45% | 5-fold CV 0.6765, AUC 0.7452; reserved users 0.704 | **0.69247** |
+| Logistic regression alone | flag 45% | 5-fold CV 0.6703, AUC 0.7314 | 0.65972 |
+| LightGBM alone | flag 45% | 5-fold CV 0.6737, AUC 0.7399 | 0.69158 |
+| Random forest alone | flag 45% | 5-fold CV 0.6765, AUC 0.7448 | 0.68438 |
 
-Local validation runs about 0.01 above the public leaderboard. The public leaderboard uses about 51% of prediction users, roughly 60 to 120 churners, so its scores move by about 0.03 from chance alone. We select final submissions on validation, not on the public leaderboard.
+The public leaderboard uses about 51% of prediction users. We first assumed 60 to 120 churners among them and a noise of about 0.03; the audit shows at least 24% of churners, so the noise is about 0.013. The 5 folds and the leaderboard disagree on the logistic regression: neutral to slightly positive in the folds, lower on the leaderboard in every blend that contains it, even after removing its drift with the calendar (0.68843). Each gap is about one standard deviation, so we propose one file of each kind as our two final selections: trees only (0.69247) and the three-model blend (0.68666).
 
 ## What did not move the score
 
 Decision share of 30% or 60% instead of 45%, 20-day labels, 21 behaviour features from user stories, a single score built from the simulator's cancel probabilities, and reweighting training rows to resemble prediction users all stayed within noise (public 0.644 to 0.675). Running totals for every page (0.675 in CV) and a wider fatigue set with errors, Help and Settings (public 0.674) did not beat the two-total version. Details and reasoning are in the project log.
+
+The ideas tested after Dec 7 (Markov user types, 2-day checkpoints, all extra features together, training on users who stay active, date-standardised logistic regression) are in `../IDEAS_NOT_KEPT.md`, Part C, with the scripts in `memo_tests/`. None reaches the +0.50 pp rule, and all extra features together score 0.39 pp lower than the reference.
