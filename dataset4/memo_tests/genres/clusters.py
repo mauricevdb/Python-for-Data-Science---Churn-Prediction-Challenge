@@ -1,11 +1,15 @@
 import json, numpy as np, pandas as pd
+from pathlib import Path
 from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
+for req in ('codes.txt', 'keys.json', 'variants.json'):
+    if not Path(req).exists():
+        raise FileNotFoundError(f'Missing local browser/export artifact: {req} (see wd2.js and memo_tests/README.md)')
 codes=open('codes.txt').read().strip(); keys=json.load(open('keys.json')); v=json.load(open('variants.json'))
 raw2={}
 for k,c in zip(keys,codes):
     if c!='.' and v[k] not in raw2: raw2[v[k]]=c
-tr=pd.read_parquet('../../baseline/train.parquet',columns=['userId','page','artist','sessionId','ts'])
+tr=pd.read_parquet('../../../baseline/train.parquet',columns=['userId','page','artist','sessionId','ts'])
 s=tr[tr.page=='NextSong'].sort_values(['userId','ts'],kind='stable')
 s['g']=s.artist.map(raw2)
 # consecutive songs in a session: same genre?

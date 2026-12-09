@@ -1,8 +1,8 @@
 # Memo tests - 5-fold checks of the prospective ideas
 
-These scripts test the two memos in `Prospective Ideas - Maurice/` (Markov user types, discrete-time survival), the question "do the small ideas add up?", and a training set restricted to users who stay active. All use the 5-fold protocol of **Dataset 4 - Validation and test-set audit.ipynb** (15% of users reserved, 5 folds by user on the other 85%, validation dates Nov 3, 6 and 10) with the logistic regression + LightGBM blend and the fatigue totals as reference.
+These scripts are the **exploratory experiment archive** for Dec 7-8: they test the two memos in `Prospective Ideas - Maurice/` (Markov user types, discrete-time survival), literature churn features under the intra-cutoff placebo rule, and ad proneness. For the **standalone reproducible entry point** that builds the 5 kept ad-proneness features and writes verified Kaggle CSVs (`v30` at **0.71004**, `v31` at **0.70552**, plus audited `H1+H2` refits) directly from `Dataset 4 - Construction.ipynb` exports and `../baseline/`, use **`../Dataset 4 - Ad proneness and final submissions.ipynb`** (or run `sub_v30.py` from this folder).
 
-They are the record of what was run on Dec 7, not notebooks. They were run from one working folder; paths were made relative afterwards and the scripts were not re-run from this layout.
+All tests below use the 5-fold protocol of **Dataset 4 - Validation and test-set audit.ipynb**: 15% secondary replication holdout (seed 2026, kept outside the 5-fold CV fits - later consulted for NBD `E` and ad proneness, so no longer an untouched final test set) and 5 folds by user on the remaining 85%, evaluated on Nov 3, 6 and 10.
 
 ## Order
 
@@ -42,7 +42,7 @@ Same protocol (15% of users reserved, 5 folds by user on the other 85%, validati
 
 ### Results
 
-Gain over the placebo, mean of 5 folds, 45% flagged. Reserved = the 15% of users never used in the folds.
+Gain over the placebo, mean of 5 folds, 45% flagged. Secondary replication holdout = the 15% of users kept outside the 5-fold CV fits (seed 2026).
 
 | Test | Script | Balanced accuracy | AUC | Verdict |
 |---|---|---|---|---|
@@ -63,3 +63,13 @@ Public scores with the 5 ad proneness columns (same models, 45% flagged): logist
 --> ad proneness is the only idea of the round that passes all three checks: shuffled copies (AUC up in 5 of 5 folds), the reserved users, and the leaderboard (six gains out of six). Expected active days passed the folds but failed the other two, which is why a gain now has to replicate before we keep it. Bursts and the plan split are the same personal trait measured over shorter, noisier windows. Why it works: a user's ad rate per song is a stable personal trait (odd against even days: correlation 0.49 for paid users, 0.68 for free users), and every ad is a chance to cancel (2.2% of the next clicks after a paid ad are Cancel).
 
 Model table with the ad proneness columns (`oof_prone.py`, same out-of-fold setup as the audit notebook, mean of 5 folds x 3 dates). AUC before -> after: logistic regression 0.731 -> 0.732, LightGBM 0.739 -> 0.747, random forest 0.745 -> 0.753, LR + LightGBM 0.744 -> 0.749, all three 0.747 -> 0.754, LightGBM + RF 0.745 -> 0.754. --> every model gains; trees and the three-model blend now tie in cross-validation (AUC 0.7535 against 0.7543; balanced accuracy 0.680 against 0.679), while trees lead the leaderboard (0.710 against 0.706).
+
+## Post-audit fixes applied to archive scripts (C1, H1, H2, H3)
+
+- **C1 (reproducibility & dependencies):** removed untracked helper references (`mkbits.py`, `exp2.py`, `test_e5.parquet`, `p_members.parquet`, `oof_val.parquet`) from `sub_v30.py`, `sub_v25.py`, `exp3.py`, `oof_prone.py`, and `q22.py`; fixed `genres/genre_an.py` and `genres/clusters.py` relative paths (`../../../baseline/train.parquet`) and added missing-artifact guards; added `scipy`, `joblib`, and `statsmodels` to `../requirements.txt`.
+- **H1 (Empirical Bayes variance formula):** fixed `m_feats.py` and `m_build.py` to subtract `m / np.mean(n[ok])` instead of `m * np.mean(1 / n[ok])` (which over-estimated sampling variance by Jensen's inequality and inflated `paid` prior strength `b` up to 733,824 on `train_nov20` vs 839.5 fixed). Pass `legacy_eb=True` (or `--mode legacy_v30` in `sub_v30.py`, or `SUBMISSION_MODE = 'reproduce_v30_v31'` in the companion notebook) to reproduce the exact pre-audit `v30`/`v31` CSVs.
+- **H2 (zero-transduction priors & Family F in-fold LLR):** split `m_feats.py` into `fit_prior()` + `prone(..., params=...)` so `q32.py`, `oof_prone.py`, and `sub_v30.py` fit EB priors strictly on training users per cutoff (and apply `train_nov20` priors to test in `fixed_eb_train_prior` mode). Moved Family F's churner LLR `profile` out of `lit_run_build.py` and into the training fold loop in `q28.py` so validation/holdout labels never enter `F_llr14`.
+- **Verified real-data comparison (`prone_h1_h2` vs `prone_orig`):**
+  - **5-fold CV (LR / LightGBM):** `prone_h1_h2` lifts `LR` AUC by **+0.18 pp** (`0.73393` vs `0.73214`, 5/5 folds, p = 0.0080), while `LightGBM` shifts gain share toward `M_eb_ad_rate_*` (`2.67%` paid / `3.11%` free vs `2.04%` / `2.82%`) and sits at `0.74623` vs `0.74835` (still +0.63 pp vs placebo, 5/5 folds, p = 0.0173; BA@45% `0.67701` vs `0.67678`).
+  - **15% secondary replication holdout (all 3 models):** `prone_h1_h2` improves `LR` (`0.7921` vs `0.7891`), `RF` (`0.8035` vs `0.8019`), and achieves the highest overall 3-model blend AUC (`0.8093` vs `0.8085`).
+  - **Simulated 50%-churner test shift (20 reps x 3 dates):** applying the training prior (`train_prior`) beats fitting the prior on the shifted test cohort (`shifted_own_prior`) for both `LightGBM+RF` AUC (`0.8068` vs `0.8048`) and `LR+LightGBM+RF` BA@45% (`0.7403` vs `0.7373`).
