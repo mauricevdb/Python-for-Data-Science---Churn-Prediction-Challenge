@@ -21,7 +21,7 @@ Obtain the competition files through your authorized Kaggle access and place `tr
 ## Run
 
 1. Open **Dataset 1 - Baseline - Construction.ipynb**. Restart the kernel and run all cells. This explains the observation unit, ten-day windows, eligibility, target and aggregates. It writes `dataset1_historical.parquet` and `dataset1_prediction.parquet` here.
-2. Open **Dataset 1 - Baseline.ipynb** in a fresh kernel and run all cells. It reads those exact exports, compares seven models with the same user/time validation protocol, selects the model and threshold on validation, and saves the development-fitted candidate.
+2. Open **Dataset 1 - Baseline - Modelling.ipynb** in a fresh kernel and run all cells. It reads those exact exports, compares seven models with the same user/time validation protocol, selects the model and threshold on validation, and saves the development-fitted candidate.
 
 If construction is edited, run both steps again. If only modelling is edited, reuse the existing exports. Never regenerate these notebooks from historical references. There is intentionally no `run.py` in this handoff.
 
