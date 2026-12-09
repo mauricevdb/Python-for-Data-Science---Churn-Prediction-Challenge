@@ -1,4 +1,8 @@
 import json, numpy as np, pandas as pd, sys
+from pathlib import Path
+for req in ('codes.txt', 'keys.json', 'variants.json', 'top_artists.csv'):
+    if not Path(req).exists():
+        raise FileNotFoundError(f'Missing local browser/export artifact: {req} (see wd2.js and memo_tests/README.md)')
 codes=open('codes.txt').read().strip()
 keys=json.load(open('keys.json')); v=json.load(open('variants.json'))
 assert len(codes)==len(keys)
@@ -7,7 +11,7 @@ raw2={}
 for k,c in zip(keys,codes):
     if c!='.' and v[k] not in raw2: raw2[v[k]]=c
 top=pd.read_csv('top_artists.csv')
-tr=pd.read_parquet('../../baseline/train.parquet',columns=['userId','page','artist'])
+tr=pd.read_parquet('../../../baseline/train.parquet',columns=['userId','page','artist'])
 churners=set(tr.loc[tr.page=='Cancellation Confirmation','userId'])
 s=tr[tr.page=='NextSong'][['userId','artist']]
 N=len(s); top800=set(top.artist.head(800))

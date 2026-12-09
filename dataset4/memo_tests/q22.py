@@ -1,7 +1,8 @@
 # 2-day checkpoints WITH the unlock: train on cutoffs up to 2 days before the validation date (complete bins only)
 from common_cv import *
+from pathlib import Path
 CH=run.churn
-full=pd.read_parquet('tab_full.parquet')
+full=pd.read_parquet('tab_full.parquet' if Path('tab_full.parquet').exists() else '../dataset4_historical.parquet')
 span=np.ceil(full.days_since_first_seen).clip(lower=1)
 full['cum_ads']=full.life_p_Roll_Advert_per_day*span; full['cum_thumbs_down']=full.life_p_Thumbs_Down_per_day*span; full['log_cum_ads']=np.log1p(full.cum_ads)
 REFH=[c for c in REF if c in full.columns]; print(len(REF),len(REFH),flush=True)
