@@ -16,8 +16,9 @@ for lv,name in [(True,'paid'),(False,'free')]:
     ra=g['ad'][0]/g['song'][0]; rb=g['ad'][1]/g['song'][1]
     print(name,'users',len(g),'odd/even ad-rate corr %.3f'%np.corrcoef(ra,rb)[0,1],flush=True)
 def eb(x,n):
+    # H1 fix: weighted variance noise term is m / mean(n[ok]), not m * mean(1 / n[ok]).
     m=x.sum()/n.sum(); ok=n>=100; r=x[ok]/n[ok]
-    vt=max(np.average((r-m)**2,weights=n[ok])-m*np.mean(1/n[ok]),1e-12)
+    vt=max(np.average((r-m)**2,weights=n[ok])-m/np.mean(n[ok]),1e-12)
     a=m*m/vt; b=m/vt; return (x+a)/(n+b), m, a, b
 def feats(ids,T):
     T=np.datetime64(T); ids_i=ids.astype(np.int64)
