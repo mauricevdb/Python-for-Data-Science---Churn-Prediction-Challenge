@@ -1,6 +1,6 @@
 # Ideas not kept (mini post-mortems)
 
-Every idea we tried or considered and did not keep, with the reason. Validation = users split 70/30 (2 seeds), validation dates Nov 3, 6, 10, balanced accuracy (BA) of the logistic regression + LightGBM blend unless stated. Public = Kaggle public leaderboard (about 51% of test users, noise about +-0.03).
+Every idea we tried or considered and did not keep, with the reason. Validation = users split 70/30 (2 seeds), validation dates Nov 3, 6, 10, balanced accuracy (BA) of the logistic regression + LightGBM blend unless stated. Public = Kaggle public leaderboard (about 51% of test users). Its noise is about +-0.013 (one standard deviation), not the +-0.03 we first wrote: the prediction set holds far more churners than we assumed (see `dataset4/Dataset 4 - Validation and test-set audit.ipynb`).
 
 ## Part A. Maurice's ideas (Dataset 3 memo). Maurice: please confirm or correct the "why" column.
 
@@ -31,3 +31,42 @@ Every idea we tried or considered and did not keep, with the reason. Validation 
 | Lean model (drop 20 no-signal columns) | simplicity | BA 0.689; public 0.667 | candidate for final explainable model |
 | Downgrade then re-upgrade flag | hesitation resolved = loyal | churn 26.8% vs 24.1% other plan changers | opposite of hypothesis |
 | Account age over 50 days | tenure threshold | account age AUC 0.505 in snapshots | no signal (raw "age at end" is biased: churners stop ageing) |
+
+## Part C. Ideas tested after the joint review (Dec 7)
+
+Validation = 15% of users reserved, 5 folds by user on the other 85%, validation dates Nov 3, 6, 10. Reference = logistic regression + LightGBM with the fatigue totals: BA 0.6764 with 45% flagged, AUC 0.7439. Rule for keeping a change: at least +0.50 pp. Scripts in `dataset4/memo_tests/` unless a notebook is named.
+
+| Idea | Rationale | Result | Why not kept |
+|---|---|---|---|
+| Recency and persistence of ads and thumbs down (Maurice, `Dataset 4 - Recency and persistence.ipynb`) | a recent bad moment should weigh more | +0.17 pp on Maurice's split, +0.07 pp on 5 folds (3 of 5) | below the rule on both setups |
+| Same for Downgrade and Settings, with their totals | extend it to the other two gateway pages | +0.08 pp | noise |
+| Current plan and days since the last plan change | plan changes double the risk in the raw data | -0.10 pp | already carried by the paid share columns |
+| Markov user types (memo 1) | navigation style as a hidden type | -0.07 pp (1 of 5); types cancel at 2.2%, 5.6%, 9.7% | real pattern, but ads and plan already carry it |
+| Transition rates out of the four gateway pages | direct version of the same idea | -0.21 pp (1 of 5) | noise |
+| 2-day checkpoints (memo 2), same training cutoffs | finer label, weekend effect | -0.05 pp (1 of 5) | no gain |
+| 2-day checkpoints with cutoffs up to 2 days before validation | train on 8 more recent days | +0.06 pp, AUC +0.35 pp (3 of 5) | below the rule |
+| All extra features together (15 columns + user types) | small gains might add up | -0.39 pp, AUC -0.36 pp (1 of 5) | they do not add up, they add noise |
+| Train only on users who stay active (next 3, 5, 10 days) | make training users look like prediction users | AUC on active users 0.690 to 0.704, against 0.691 to 0.703 | no gain |
+| Logistic regression standardised within each date (audit notebook) | its scores drift upward with the calendar | 5-fold equal; public 0.66151 alone (0.65972 before), 0.68843 in the blend (0.68666 before) | drift removed, no clear gain |
+| Gender interactions; errors by device or browser | hidden segments | errors: 1 per 1,000 clicks everywhere (p = 0.58); interactions p = 0.35 to 0.67 | no signal |
+
+What we did keep from this round: the prediction set is not like the historical users (at least 24% churners against 4.9%), the share to flag is 45% and not the 30% to 40% that cross-validation prefers, and on the prediction set the two tree models beat any blend with the logistic regression (public 0.69247 against 0.68666). Details in the audit notebook.
+
+## Part D. Dec 8: placebo rule, ideas from churn research, Masson's ad questions
+
+Same validation as Part C, with each idea compared with shuffled copies of itself (placebo) because adding any columns shifts every fold the same way. Scripts and the full table are in `dataset4/memo_tests/README.md` (Dec 8 section).
+
+| Idea | Rationale | Result | Why not kept |
+|---|---|---|---|
+| Expected active days in the next 10 days (NBD model, Fader, Hardie and Lee 2005) | best of 8 feature families from churn papers | +0.45 pp over placebo, 5 of 5 folds (Holm p 0.024); reserved users -0.21 pp; public 0.68799 (trees) vs 0.69247 | did not replicate |
+| Trend slopes, page-mix distance, spread, entropy, session gaps and burstiness, lags, rank within date (Periáñez et al. 2016; AMEX Kaggle 2022) | other churn-paper families | +0.23 pp at best, none significant after Holm correction | noise |
+| Maurice's recency and persistence, against a placebo | Part C result was inside the fold noise | BA +0.14 pp (p 0.29), AUC -0.10 pp in 5 of 5 folds | AUC worse |
+| isDC flag (Masson) | DC users looked different | +0.16 pp, rank 1 of 9 against 8 placebo states (p 0.11); picking the most unusual state inside each fold: -0.05 pp | one state among 9, chosen after looking |
+| Like share; logouts per session | engagement and session habits | +0.01 pp; -0.27 pp | no signal |
+| Paid ads per paid song (Masson) | top 5% of paid users get 30% of paid ads; a paid user's ad cancels 2.2% of the time against 0.4% for free | -0.33 pp | raw rate too noisy for most paid users |
+| Ad bursts (sessions with 2+ ads, ad after ad) | ads come in bursts within a session | -0.16 pp, AUC +0.03 pp | the burst is the same hidden rate seen over a short window |
+| Ads split by plan, last 7 and 20 days | paid and free ads differ in risk | -0.36 pp | already carried by ads and plan |
+| Music genre (Wikidata genres of the top 800 artists, 52% of plays) | taste as a loyalty signal | rock 55% of plays; churners and stayers within 0.02 pp; genre shares vary across users exactly as random draws would | the simulator draws songs at random from one global list |
+| Weekend flag; hour of day | weekly and daily rhythm | every test user has the same Tuesday cutoff; no personal clock in the logs | nothing to separate users |
+
+What we kept from this round: **ad proneness** (Masson's observation that a user's ad rate on odd days predicts the rate on even days: correlation 0.49 for paid users, 0.68 for free users). Five columns: each user's own ad rate per song for each plan, shrunk towards the plan average when they have few songs (empirical Bayes), excess ads over the plan average (lifetime and 20 days), and expected ads in the next 10 days. LightGBM AUC +0.82 pp over shuffled copies (5 of 5 folds, p 0.008), reserved users +0.87 pp AUC and +0.54 pp BA, and on the public leaderboard every model and blend gains 0.9 to 2.5 pp (trees 0.69247 to 0.71004). Proposed final picks: trees + ad proneness (v30) and all three + ad proneness (v31). Scripts: `dataset4/memo_tests/m_feats.py`, `q32.py`, `sub_v30.py`.
