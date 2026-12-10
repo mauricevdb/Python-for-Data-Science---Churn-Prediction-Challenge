@@ -73,3 +73,22 @@ Model table with the ad proneness columns (`oof_prone.py`, same out-of-fold setu
   - **5-fold CV (LR / LightGBM):** `prone_h1_h2` lifts `LR` AUC by **+0.18 pp** (`0.73393` vs `0.73214`, 5/5 folds, p = 0.0080), while `LightGBM` shifts gain share toward `M_eb_ad_rate_*` (`2.67%` paid / `3.11%` free vs `2.04%` / `2.82%`) and sits at `0.74623` vs `0.74835` (still +0.63 pp vs placebo, 5/5 folds, p = 0.0173; BA@45% `0.67701` vs `0.67678`).
   - **15% secondary replication holdout (all 3 models):** `prone_h1_h2` improves `LR` (`0.7921` vs `0.7891`), `RF` (`0.8035` vs `0.8019`), and achieves the highest overall 3-model blend AUC (`0.8093` vs `0.8085`).
   - **Simulated 50%-churner test shift (20 reps x 3 dates):** applying the training prior (`train_prior`) beats fitting the prior on the shifted test cohort (`shifted_own_prior`) for both `LightGBM+RF` AUC (`0.8068` vs `0.8048`) and `LR+LightGBM+RF` BA@45% (`0.7403` vs `0.7373`).
+
+## Dec 10: Memo 2 v2 (2-day checkpoints re-tested)
+
+`../../Prospective Ideas - Maurice/Discrete-time survival - memo v2 (audit and staged plan).md` audits `q19.py` and `q22.py` (9 gaps) and defines a staged plan. Same protocol as above, on Dataset 4 + fatigue totals + the 5 ad-proneness columns (EB prior per cutoff fitted on the 85% development users only, H1 formula).
+
+1. `q33_stage0.py <fold>` (one process per fold, then `q33_stage0.py report`): Stage 0, arms A (binary, balanced), A0 (unweighted), A0_wk (+ weekend count), B0 (checkpoints, same cutoffs), B (checkpoints + cutoffs up to 2 days before the validation date), LR + LightGBM, with one-hot `bin_idx` and `bin_weekend_frac`, plus a `colsample_bytree=1.0` parity check. The first run writes the ad-proneness cache `q33_prone_fixed_dev.parquet` (local, not in Git).
+2. `q34_stage1_trees.py <fold | holdout>` (then `report`): Stage 1 trees subset, arms A, A0_wk and B with LR, LightGBM and RF, both submitted blends, per-row predictions saved locally.
+
+| Contrast (LR + LightGBM, mean of 5 folds) | AUC | Folds won | BA45 |
+|---|---|---|---|
+| B (checkpoints + 8 fresh days) - A (current setup) | +0.44 pp (p 0.04) | 5 of 5 | -0.20 pp |
+| B - A0_wk (calendar control) | +0.35 pp (p 0.04) | 4 of 5 | +0.02 pp |
+| B - B0 (the 8 fresh days alone) | +0.32 pp (p 0.03) | 5 of 5 | -0.20 pp |
+| B0 - A0_wk (exact timing alone) | +0.03 pp | 3 of 5 | +0.22 pp |
+| A0_wk - A0 (weekend information) | -0.06 pp | 1 of 5 | -0.15 pp |
+| LightGBM alone, B - A | +0.71 pp (p 0.02) | 4 of 5 | +0.33 pp |
+
+--> Stage 0 passes its early-stop gate (B beats A and A0_wk in at least 4 of 5 folds). The gain comes from the 8 most recent days of training cutoffs, not from timing or calendar information, and it is a ranking gain that does not yet show in balanced accuracy at 45% for the LR + LightGBM blend.
+
