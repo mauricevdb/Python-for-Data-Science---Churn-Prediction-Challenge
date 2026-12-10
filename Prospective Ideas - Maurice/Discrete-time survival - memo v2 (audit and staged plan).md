@@ -1,12 +1,12 @@
 # Memo 2 v2: Discrete-Time Survival (2-Day Checkpoints), Audit of the Dec 7 Test and Staged Plan
 
-**Status (Dec 10, reviewed at `main` 7e91798):** the Dec 7 memo (`Discrete-time survival - memo and implementation plan.md`) was only partly tested on Dec 7 (`q19.py`, `q22.py`). This v2 audits that test, states what each arm can and cannot prove, and replaces the single comparison with a staged, pre-registered plan. **Stage 0 was run on Dec 10** (`dataset4/memo_tests/q33_stage0.py`, results in Section 4.1) and passed its gate, so the trees part of Stage 1 was started the same day (`q34_stage1_trees.py`, Section 4.1b). The full Stage 1, Stage 2 and Stage 3 are specified here and not run.
+**Status (Dec 10, reviewed at `main` 7e91798):** the Dec 7 memo (`Discrete-time survival - memo and implementation plan.md`) was only partly tested on Dec 7 (`q19.py`, `q22.py`). This v2 audits that test, states what each arm can and cannot prove, and replaces the single comparison with a staged, pre-registered plan. **Stage 0 was run on Dec 10** (`dataset4/memo_tests/q33_stage0.py`, results in Section 4.1) and passed its gate, so the trees part of Stage 1 was run the same day (`q34_stage1_trees.py`, Section 4.1b): a ranking gain in the folds that does not replicate on the reserved users and does not move BA at 45%, so the survival framing is not kept. The rest of Stage 1, Stage 2 and Stage 3 are specified here and not run.
 
 ---
 
 ## 1. Executive summary and delta against the Dec 7 memo
 
-**In one paragraph.** The Dec 7 test of 2-day checkpoints was a partial test: the checkpoint index was passed to logistic regression as a number, the tail arm (C) and the random forest were never run, the arm with the 8 fresh days had no unweighted or calendar control, the features predate ad proneness, and the verdict used the 0.5 pp gate that we have since dropped (Section 2 lists 9 gaps). We re-ran the decomposition properly on Dec 10 (Stage 0, REF+PRONE, LR + LightGBM, 5 folds x 3 dates). **It passes its pre-registered early-stop gate:** checkpoints with the 8-day unlock (Arm B) beat the current binary setup by **+0.44 pp AUC in 5 of 5 folds** (LightGBM alone +0.71 pp) and the calendar control by +0.35 pp (4 of 5). **The whole gain comes from the 8 fresh days** (B - B0 +0.32 pp, 5 of 5); exact timing (+0.03 pp) and weekend information (-0.06 pp) add nothing, and the gain is the same at Nov 3, 6 and 10, so it is about recency, not volume. It is a ranking gain: BA at 45% does not move for the LR + LightGBM blend (-0.20 pp, 3 of 5). Next is Stage 1 on the two blends we submitted, which both lean on trees (Section 4.2).
+**In one paragraph.** The Dec 7 test of 2-day checkpoints was a partial test: the checkpoint index was passed to logistic regression as a number, the tail arm (C) and the random forest were never run, the arm with the 8 fresh days had no unweighted or calendar control, the features predate ad proneness, and the verdict used the 0.5 pp gate that we have since dropped (Section 2 lists 9 gaps). We re-ran the decomposition properly on Dec 10 (Stage 0, REF+PRONE, LR + LightGBM, 5 folds x 3 dates). **It passes its pre-registered early-stop gate:** checkpoints with the 8-day unlock (Arm B) beat the current binary setup by **+0.44 pp AUC in 5 of 5 folds** (LightGBM alone +0.71 pp) and the calendar control by +0.35 pp (4 of 5). **The whole gain comes from the 8 fresh days** (B - B0 +0.32 pp, 5 of 5); exact timing (+0.03 pp) and weekend information (-0.06 pp) add nothing, and the gain is the same at Nov 3, 6 and 10, so it is about recency, not volume. It is a ranking gain: BA at 45% does not move for the LR + LightGBM blend (-0.20 pp, 3 of 5). **Stage 1 on the two blends we submitted (Section 4.1b) gives the same picture:** LightGBM + RF +0.40 pp AUC in 5 of 5 folds but BA45 -0.25 pp (1 of 5), no AUC gain on the 15% reserved users (+0.08 pp), and public probes within noise of the binary files (best hybrid 0.71046 vs 0.71004 for `v30`). The survival framing is not kept; the final picks stay binary (`v30` + `v31`).
 
 **Also new in this memo:** under label shift the balanced-accuracy-optimal threshold is the training prior on calibrated probabilities (Section 3.4). Measured on our own files, it explains why the folds prefer flagging 25 to 40% while the leaderboard prefers 45%, and it gives a third, independent estimate of the share of churners in the test set: 0.40 to 0.55.
 
@@ -177,11 +177,63 @@ Diagnostics (mean over the 15 fold x date cells): B trains on 588,463 checkpoint
 3. **It is a ranking gain, strongest for LightGBM, and it does not reach BA at 45% for the LR + LightGBM blend.** LightGBM gains +0.6 to +0.7 pp AUC, robust to column-sampling parity; the blend gains +0.44 pp AUC but BA45 is flat (-0.20 pp, 3 of 5). The Dec 7 result (+0.06 pp BA, +0.35 pp AUC) was therefore not wrong; it was judged on BA45 against a 0.5 pp gate.
 4. **Stage 1 must answer the practical question:** do the submitted blends (LightGBM + RF and the three-model blend, which both lean on trees) gain, and does the gain survive the row-expansion regularization check.
 
-### 4.1b Stage 1, trees subset (started Dec 10, after Stage 0 passed)
+### 4.1b Stage 1, trees subset (run Dec 10, after Stage 0 passed)
 
 Because Stage 0 passed and our two final submissions are tree blends, we ran the part of Stage 1 that answers the practical question first: arms A, A0_wk and B with LR, LightGBM and RF (RF on checkpoint rows with `class_weight=None` and `max_samples = 1/E`), default regularization, both submitted blends, same 5 folds and dates, plus the 15% secondary replication holdout. Script: `dataset4/memo_tests/q34_stage1_trees.py`.
 
-*Running at the time of the first commit; the results table is added to this file in a follow-up commit on the same branch.*
+**How it ran.** Fold 0 first ran as written, with the checkpoint RF. At Nov 3 and Nov 6 that forest trailed the binary RF (AUC 0.7603 vs 0.7806 and 0.7823 vs 0.7903, the event starvation explained in Section 4.2), and Nov 10 was killed for memory while the Nov 20 refit ran alongside. We then re-ran all five folds and the holdout in light mode (`LIGHT=1`, no checkpoint RF): arm B keeps its checkpoint LR and LightGBM, and its blends take the binary balanced RF of arm A. We call this hybrid **arm H**. It is exploratory (defined after fold 0). Every blend below is a rank average in every arm, so H and A are compared like for like (`q34_tables.py`). LR and LightGBM reproduce Stage 0 to the fourth decimal (same folds and seeds).
+
+Mean of 5 folds (each fold = mean of Nov 3, 6 and 10), REF+PRONE:
+
+| Model | A AUC | A0_wk AUC | H AUC | A BA45 | A0_wk BA45 | H BA45 |
+|---|---|---|---|---|---|---|
+| LR | 0.7339 | 0.7367 | 0.7407 | 0.6716 | 0.6700 | 0.6706 |
+| LightGBM | 0.7469 | 0.7479 | 0.7540 | 0.6762 | 0.6765 | 0.6795 |
+| LightGBM + RF (rank) | 0.7539 | 0.7543 | **0.7579** | **0.6825** | 0.6792 | 0.6800 |
+| LR + LightGBM + RF (rank) | 0.7549 | 0.7560 | **0.7586** | 0.6822 | **0.6837** | 0.6810 |
+
+Paired contrasts (difference of fold means in pp, folds won of 5, one-sided paired t p):
+
+| Model | Contrast | AUC | BA45 |
+|---|---|---|---|
+| LR | H - A | +0.67 (4 of 5, p 0.09) | -0.10 (4 of 5, p 0.57) |
+| LightGBM | H - A | +0.71 (4 of 5, p 0.02) | +0.33 (2 of 5, p 0.23) |
+| LightGBM | H - A0_wk | +0.60 (5 of 5, p 0.00) | +0.30 (3 of 5, p 0.11) |
+| **LightGBM + RF (rank)** | **H - A** | **+0.40 (5 of 5, p 0.01)** | **-0.25 (1 of 5, p 0.98)** |
+| LightGBM + RF (rank) | H - A0_wk | +0.36 (4 of 5, p 0.03) | +0.08 (3 of 5, p 0.34) |
+| LightGBM + RF (rank) | A0_wk - A | +0.04 (2 of 5, p 0.41) | -0.33 (0 of 5, p 0.97) |
+| **LR + LightGBM + RF (rank)** | **H - A** | **+0.37 (5 of 5, p 0.03)** | **-0.12 (1 of 5, p 0.62)** |
+| LR + LightGBM + RF (rank) | H - A0_wk | +0.27 (3 of 5, p 0.12) | -0.28 (1 of 5, p 0.75) |
+| LR + LightGBM + RF (rank) | A0_wk - A | +0.11 (3 of 5, p 0.16) | +0.16 (3 of 5, p 0.11) |
+
+Per validation date, H - A for LightGBM + RF is +0.31 pp (Nov 3), +0.39 pp (Nov 6) and +0.49 pp (Nov 10) of AUC.
+
+15% reserved users (trained on all 85%, mean of 3 dates; 2,268 to 2,295 users and 92 to 114 churners per date, about one fold's size):
+
+| Model | A AUC | A0_wk AUC | H AUC | A BA45 | A0_wk BA45 | H BA45 |
+|---|---|---|---|---|---|---|
+| LR | 0.7915 | 0.7954 | 0.7919 | 0.7050 | 0.6914 | 0.6910 |
+| LightGBM | 0.8027 | 0.8066 | 0.8027 | 0.7031 | 0.7042 | 0.7049 |
+| LightGBM + RF (rank) | 0.8061 | 0.8102 | 0.8069 | 0.7027 | 0.7059 | 0.7115 |
+| LR + LightGBM + RF (rank) | 0.8086 | 0.8132 | 0.8085 | 0.7135 | 0.7117 | 0.7085 |
+
+Public probes (Kaggle public score, 45% flagged; refit at Nov 20 on the same 152 columns as `v30`, legacy EB; `sub_v37_survival.py`):
+
+| Submission | Arm | Public | Binary twin |
+|---|---|---|---|
+| `v40`: checkpoint LightGBM + binary RF (rank) | H | **0.71046** | `v30` 0.71004 (+0.04; 97.4% same labels) |
+| `v38`: LR + LightGBM + RF, all on checkpoints | B | 0.70641 | `v31` 0.70552 (+0.09) |
+| `v37`: LightGBM + RF, both on checkpoints | B | 0.70330 | `v30` 0.71004 (-0.67) |
+| `v39`: LightGBM alone on checkpoints | B | 0.69967 | `v33` 0.70239 (-0.27) |
+
+**What Stage 1 says**
+
+1. **In the folds, the ranking gain carries over to the submitted blends:** LightGBM + RF +0.40 pp AUC (5 of 5, p 0.01), the three-model blend +0.37 pp (5 of 5, p 0.03), LightGBM alone +0.71 pp (4 of 5, p 0.02, identical to Stage 0).
+2. **It does not reach the decision at 45%:** BA45 -0.25 pp for LightGBM + RF (1 of 5) and -0.12 pp for the three-model blend (1 of 5). LightGBM alone gains +0.33 pp BA45, in 2 of 5 folds only.
+3. **It does not replicate on the reserved users:** AUC +0.00 pp (LightGBM), +0.08 pp (LightGBM + RF), -0.01 pp (three models). BA45 moves +0.88 and -0.50 pp for the two blends, in opposite directions. The calendar control A0_wk is the best arm there (+0.39 to +0.46 pp AUC over A), the reverse of the folds, so neither ordering is stable.
+4. **The public probes agree:** the hybrid ties `v30` (+0.04 pp, 2.6% of labels changed), every probe is within 0.7 pp of its binary twin (public noise is about 1.3 pp, one standard deviation), and the one clear loss is the starved checkpoint RF (`v37`, -0.67 pp).
+
+--> The survival framing gives a small ranking gain in cross-validation that neither replicates on the reserved users nor moves balanced accuracy at 45%, our metric. Not kept: the final picks selected on Dec 10 stay binary (`v30` + `v31`). If the work continues, the RF with event parity (Section 4.2) is the first run; Stage 2 and Stage 3 stay on paper.
 
 ### 4.2 Stage 1: factorial on REF+PRONE (only if Stage 0 passes)
 
@@ -193,7 +245,7 @@ Because Stage 0 passed and our two final submissions are tree blends, we ran the
 | Blending | probability (primary), rank, logit |
 | Features | REF+PRONE (primary), REF (secondary, to see whether timing and ad proneness overlap) |
 
-RF on the stacked table uses `class_weight=None` and `max_samples = 1/E` so each tree sees as many rows as the binary RF, which keeps its runtime close to Arm A. The alternative, one RF per checkpoint (no `bin_idx`), is allowed if the stacked RF's hazards collapse to zero in many leaves.
+RF on the stacked table: the first plan (`class_weight=None`, `max_samples = 1/E`, so each tree sees as many rows as the binary RF) **starves the forest of events**. Each tree then sees about 4.5 times fewer churn events than the balanced binary RF and no class weighting, so most leaves hold no event. Fold 0 of the Stage 1 trees subset confirms it: checkpoint RF AUC 0.7603 vs 0.7806 for the binary RF at Nov 3, 0.7823 vs 0.7903 at Nov 6 (Section 4.1b). Use **event parity** instead: `max_samples = min(1, 4.5 / E)`, so each tree sees as many events as the binary RF (about 4.5 times the runtime of the row-parity forest), or balanced class weights with the prior correction `h = h_w / (h_w + k (1 - h_w))`, `k = w_pos / w_neg`, before the product `1 - prod(1 - h_j)`. The alternative, one RF per checkpoint (no `bin_idx`), is allowed if the stacked RF's hazards collapse to zero in many leaves.
 
 **Arm D (optional, CF-BCE, Kim, Lai and Zhang, 2026).** One row per `(snapshot, horizon h)` for `h in {2, 4, 6, 8, 10}` (BINS_7 version adds 14 and 20), included only when `c + h <= t_end`; label `1[T < h]`; `h` as a numeric column with a LightGBM monotone constraint `+1`; score at `h = 10` directly.
 
@@ -260,12 +312,13 @@ An arm passes only if **all** hold:
 | Job | Rows | Time | Peak memory |
 |---|---|---|---|
 | Stage 0, one fold (A, A0, A0_wk, B0, B with LR + LightGBM, 2 parity fits, 3 dates), 1 thread | up to 779,836 checkpoint rows at Nov 10 | 15 min (Nov 3 about 3 min, Nov 6 about 5 min, Nov 10 about 8 min) | two folds in parallel fit in 15 GB; a third 4-core job alongside was killed for memory |
-| Stage 1 trees subset, one fold (A, A0_wk, B with LR + LightGBM + RF), 2 threads | as above | Nov 3 about 7 min | 4.5 GB at Nov 3 |
-| Full refit of Arm B (Oct 21 to Nov 18 cutoffs, BINS_5, float32) | 1,892,601 checkpoint rows (5.8 times the 325,018 binary rows), positive rate 0.98% | LightGBM 4.5 min (2 threads) | 6.5 GB |
+| Stage 1 trees subset, one fold (A, A0_wk, B with LR + LightGBM + RF), 2 threads | as above | Nov 3 7 min, Nov 6 13 min | 4.5 GB at Nov 3, 5.8 GB at Nov 6; killed for memory at Nov 10 (7.3 GB) while the full refit ran alongside |
+| Stage 1 trees subset, light mode (no checkpoint RF), 1 thread | as above | about 23 min per fold: 8 min of loading and ad-proneness columns, then 12 to 15 min for the three dates; holdout 30 min | 4.5 GB at Nov 3, 5.8 GB at Nov 6, 7.4 GB at Nov 10 (8.9 GB for the holdout, trained on all 85%) |
+| Full refit of Arm B (Oct 21 to Nov 18 cutoffs, BINS_5, float32), 2 threads | 1,892,601 checkpoint rows (5.8 times the 325,018 binary rows), positive rate 0.98% | 44 min: ad-proneness columns 2 min, LightGBM 4.5 min, RF (`max_samples = 1/E`) 38 min, LR 2 min | 6.5 GB after LightGBM, 9.4 GB at the end |
 
 The 1,892,601 checkpoint rows and the 135,735 extra snapshots for Nov 11 to 19 match the counts in the Dec 7 memo exactly.
 
-**For a 16 GB Windows laptop:** run one fold at a time; cast the numeric columns to `float32` before the expansion; delete the raw event logs once the ad-proneness columns are built; `del` the list of per-checkpoint parts right after `pd.concat`; use `max_samples = 1/E` for the random forest so each tree sees as many rows as the binary forest; `n_jobs = 2` to 4. With these settings the full refit stays near 6.5 to 8 GB, so close other heavy applications first. Expected wall time on 4 cores: Stage 0 about 75 min, Stage 1 trees subset about 2.5 hours, full refit about 20 min.
+**For a 16 GB Windows laptop:** run one fold at a time; cast the numeric columns to `float32` before the expansion; delete the raw event logs once the ad-proneness columns are built; `del` the list of per-checkpoint parts right after `pd.concat`; cap the random forest's rows per tree (`max_samples`, see Section 4.2 for the event-parity value); `n_jobs = 2` to 4; never run a full refit and a Stage 1 fold at the same time. With these settings the full refit peaks near 9.5 GB, so close other heavy applications first. Measured wall time on 4 cores: Stage 0 about 75 min (two folds at a time), Stage 1 trees subset about 40 min per fold with the checkpoint RF and about 20 min without it, full refit 44 min (of which 38 min for the checkpoint RF).
 
 **Hygiene checklist**
 

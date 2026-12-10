@@ -4,6 +4,7 @@
 # Models: LR, LightGBM, RF (RF on checkpoint rows: class_weight=None, max_samples = 1/E so each tree sees as many rows as
 # the binary RF). Per-row predictions are saved so the trees blend (LightGBM + RF) and the three-model blend can be scored.
 # Usage: python q34_stage1_trees.py <fold 0..4 | holdout>   then   python q34_stage1_trees.py report
+# Dec 10 run: fold 0 with the checkpoint RF (Nov 3 and Nov 6 only, Nov 10 killed for memory), then LIGHT=1 for all splits.
 import sys, os, time, warnings; warnings.filterwarnings('ignore')
 os.environ.setdefault('OMP_NUM_THREADS', '1')
 from pathlib import Path
@@ -19,10 +20,21 @@ if len(sys.argv) > 1 and sys.argv[1] == 'report':
     R = pd.concat([pd.read_parquet(p) for p in sorted(OUT.glob('q34_pred_*.parquet'))])
     R['trees'] = (R.p_gb + R.p_rf) / 2; R['three'] = (R.p_lr + R.p_gb + R.p_rf) / 3
     R['trees_rank'] = R.groupby(['split', 'vd', 'arm']).p_gb.rank(pct=True) / 2 + R.groupby(['split', 'vd', 'arm']).p_rf.rank(pct=True) / 2
+    # Hybrid arm H (exploratory, defined after the first fold showed the checkpoint RF lagging): checkpoint LR and LightGBM
+    # from B with the binary balanced RF from A, rank-averaged because the two scales differ.
+    a = R[R.arm == 'A'].set_index(['split', 'vd', 'userId']); b = R[R.arm == 'B'].set_index(['split', 'vd', 'userId']).reindex(a.index)
+    h = b[['y', 'p_lr', 'p_gb']].copy(); h['p_rf'] = a.p_rf; h['arm'] = 'H'
+    g = h.groupby(level=['split', 'vd'])
+    h['trees'] = g.p_gb.rank(pct=True) / 2 + g.p_rf.rank(pct=True) / 2
+    h['three'] = (g.p_lr.rank(pct=True) + g.p_gb.rank(pct=True) + g.p_rf.rank(pct=True)) / 3
+    h['trees_rank'] = h['trees']
+    R = pd.concat([R, h.reset_index()], ignore_index=True)
     rows = []
     for (s, vd, arm), g in R.groupby(['split', 'vd', 'arm']):
         for m in ('p_lr', 'p_gb', 'p_rf', 'trees', 'three', 'trees_rank'):
             p = g[m].values; y = g.y.values
+            if np.isnan(p).any():
+                continue   # light mode: the checkpoint RF was not fitted
             rows.append({'split': s, 'vd': vd, 'arm': arm, 'model': m, 'auc': roc_auc_score(y, p),
                          'ba45': balanced_accuracy_score(y, p >= np.quantile(p, 0.55)),
                          'ba40': balanced_accuracy_score(y, p >= np.quantile(p, 0.60))})
@@ -34,8 +46,10 @@ if len(sys.argv) > 1 and sys.argv[1] == 'report':
     out = []
     for model in cv.model.unique():
         G = cv[cv.model == model].pivot(index='split', columns='arm')
-        for a, b in [('B', 'A'), ('B', 'A0_wk'), ('A0_wk', 'A')]:
+        for a, b in [('B', 'A'), ('B', 'A0_wk'), ('A0_wk', 'A'), ('H', 'A')]:
             for met in ('auc', 'ba45', 'ba40'):
+                if (met, a) not in G.columns or (met, b) not in G.columns:
+                    continue   # e.g. the checkpoint RF in light mode
                 d = (G[(met, a)] - G[(met, b)]) * 100
                 out.append({'model': model, 'contrast': f'{a} - {b}', 'metric': met, 'mean_pp': d.mean(), 'sd_pp': d.std(),
                             'wins': int((d > 0).sum()), 'n': int(d.notna().sum()),
@@ -62,6 +76,9 @@ from lightgbm import LGBMClassifier
 from m_feats import PRONE
 
 SPLIT = sys.argv[1]
+# LIGHT=1 skips the checkpoint RF (arm B), the slowest and most memory-hungry fit. Fold 0 (Nov 3 and Nov 6) already
+# showed it lagging the binary RF; the hybrid arm H uses the binary RF from arm A instead.
+LIGHT = os.environ.get('LIGHT', '0') == '1'
 CH = run.churn
 BINS_5 = [(0, 2), (2, 4), (4, 6), (6, 8), (8, 10)]
 full = pd.read_parquet(EXP / 'tab_full.parquet' if (EXP / 'tab_full.parquet').exists() else HERE.parent / 'dataset4_historical.parquet')
@@ -160,7 +177,7 @@ for vd in VDS:
     preds.append(base.assign(arm='B',
                              p_lr=p10(lr(C4, None, XE).fit(XE, yE), va, cut),
                              p_gb=p10(gb(C4, None).fit(XE, yE), va, cut),
-                             p_rf=p10(rf(C4, None, max_samples=min(1.0, 1.0 / E)).fit(XE, yE), va, cut)))
+                             p_rf=np.nan if LIGHT else p10(rf(C4, None, max_samples=min(1.0, 1.0 / E)).fit(XE, yE), va, cut)))
     import resource
     print(SPLIT, vd.date(), f'E={E:.2f}', f'{time.time() - t0:.0f}s', f'peak RSS {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.1f} GB', flush=True)
     pd.concat(preds).to_parquet(OUT / f'q34_pred_{SPLIT}.parquet')
