@@ -92,3 +92,25 @@ Model table with the ad proneness columns (`oof_prone.py`, same out-of-fold setu
 
 --> Stage 0 passes its early-stop gate (B beats A and A0_wk in at least 4 of 5 folds). The gain comes from the 8 most recent days of training cutoffs, not from timing or calendar information, and it is a ranking gain that does not yet show in balanced accuracy at 45% for the LR + LightGBM blend.
 
+Stage 1 (`q34_stage1_trees.py` in light mode, tables by `q34_tables.py`, memo Section 4.1b): LightGBM + RF +0.40 pp AUC (5 of 5 folds) but BA45 -0.25 pp (1 of 5); three models +0.37 pp AUC, BA45 -0.12 pp; on the 15% reserved users AUC +0.08 and -0.01 pp; public probes `v37` to `v40` within noise of `v30`/`v31` (`sub_v37_survival.py`). --> not kept; final picks stay `v30` + `v31`.
+
+## Dec 10 analyses: persistence, autocorrelation, cancel tickets (Masson's questions)
+
+Run from this folder. Raw logs in `../../baseline/` (or `RAW_DIR`), local tables in this folder (or `EXP_DIR`), outputs here (or `OUT_DIR`).
+
+1. `acf_persist.py` (after `build_daily.py`): split-half persistence of 19 per-user rates (odd vs even calendar days), calendar day-parity effect, within-user autocorrelation by lag against a within-user shuffle, lag-1 cross-correlations.
+2. `acf_midnight.py`, `acf_cutoff_spill.py`, then `acf_regime.py`: the autocorrelation with each song dated by its session start, sessions still running at a midnight cutoff, and recent windows against the lifetime pace (all users, then plan switchers apart).
+3. `genre_ads.py` (needs the local Wikidata files in `genres/`), then `q35_tickets.py` (needs `ev.parquet` from `qa_weekend_habit.py` and the `q33_stage0.py` cache; about 50 min with 2 jobs): cancel-ticket proneness and genre shares against 2 placebos each. Without `genre_daily.parquet` the genre family is skipped.
+4. `sub_v41_tickets.py`: the public probes `v41` (trees) and `v42` (three models) with the 5 ticket columns.
+
+| Question | Script | Result |
+|---|---|---|
+| Which per-user rates are stable traits? | `acf_persist.py` | odd vs even days r: thumbs up per song 0.66, sessions per active day 0.62, songs per active day 0.55, thumbs down 0.52, ads per song 0.49 (free) and 0.40 (paid), paid Downgrade visits 0.26; friend adds, help, errors, about about 0. No calendar parity effect (largest z 1.7) |
+| Do rates or activity carry over from one day to the next? | `acf_persist.py`, `acf_midnight.py` | rates per song: lags 1, 2 and 7 within 0.012 of the shuffle. Activity: lag 1 +0.14 above the shuffle, but -0.007 once each song is dated by its session start: the carry-over is the 19% of sessions that run past midnight (47% of events) |
+| What does recency catch? | `acf_cutoff_spill.py` | 84% of users whose last event came under 1 hour before a midnight cutoff are mid-session and play 83 more songs after it (0% after a 1-hour gap); 1.9% of all next-10-day songs, in 4% of users |
+| Do recent windows beat the lifetime pace? | `acf_cutoff_spill.py`, `acf_regime.py` | R2 for songs in new sessions over the next 10 days: lifetime 0.17, 20 days 0.25, 7 days 0.27. Never switched plan: 0.15 / 0.21 / 0.19; switchers: 0.07 / 0.16 / 0.24 |
+| Are ads tied to an artist or a genre? | `genre_ads.py` | no: genre chi2 p 0.38 (free) and 0.93 (paid); top 100 artists p 0.14 and 0.20, smallest Holm-adjusted p 1.0 and 0.10. The logs have no album field |
+| Cancel-ticket proneness (5 columns) | `q35_tickets.py` | over the placebo: LightGBM AUC +0.50 pp (3 of 5, p 0.057), BA45 +0.73 pp (4 of 5, p 0.041); LR + LightGBM AUC +0.23 pp (5 of 5, p 0.049), BA45 +0.37 pp (p 0.07). Genre shares: no signal |
+| Public replication | `sub_v41_tickets.py` | `v41` 0.70508 vs `v30` 0.71004; `v42` 0.70147 vs `v31` 0.70552 |
+
+--> Rates are personal traits without day-to-day memory, so lifetime shrunk averages (the ad proneness) are the right summary; activity drifts over weeks, so the 3 to 20-day windows stay; recency catches sessions still running at the midnight cutoff (report note 12). The cancel tickets passed the folds but failed the public replication, so they are not kept.
